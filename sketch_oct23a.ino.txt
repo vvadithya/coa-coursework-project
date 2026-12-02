@@ -1,0 +1,195 @@
+/*
+  MINI-CPU STUDIO
+  ESP32-C3 Super Mini + Physical 1-bit Full Adder
+
+  Pin mapping:
+    GPIO0 = A
+    GPIO1 = B
+    GPIO6 = Carry-in
+    GPIO3 = Sum output
+    GPIO5 = Carry output
+
+  Serial commands at 115200 baud:
+    PING
+    ADD a b
+    TRACE a b
+
+  Inputs a and b must be integers from 0 to 15.
+*/
+
+#include <Arduino.h>
+#include <stdio.h>
+#include <strings.h>
+
+const int PIN_A    = 0;
+const int PIN_B    = 1;
+const int PIN_CIN  = 6;
+const int PIN_SUM  = 3;
+const int PIN_COUT = 5;
+
+const unsigned long SETTLE_US = 100;
+
+// Apply inputs to the physical full-adder circuit
+void setInputs(int a, int b, int cin) {
+  digitalWrite(PIN_A, a ? HIGH : LOW);
+  digitalWrite(PIN_B, b ? HIGH : LOW);
+  digitalWrite(PIN_CIN, cin ? HIGH : LOW);
+
+  delayMicroseconds(SETTLE_US);
+}
+
+// Read actual Sum and Carry outputs from the circuit
+void readFullAdder(
+  int a,
+  int b,
+  int cin,
+  int &sum,
+  int &carry
+) {
+  setInputs(a, b, cin);
+
+  sum = digitalRead(PIN_SUM) == HIGH ? 1 : 0;
+  carry = digitalRead(PIN_COUT) == HIGH ? 1 : 0;
+}
+
+// Perform a 4-bit addition by reusing the physical
+// 1-bit full adder four times.
+void doAddition(int a, int b, bool traceMode) {
+  int carry = 0;
+  int result = 0;
+
+  for (int bit = 0; bit < 4; bit++) {
+    int abit = (a >> bit) & 1;
+    int bbit = (b >> bit) & 1;
+
+    int sum = 0;
+    int cout = 0;
+    int carryIn = carry;
+
+    // Read the actual physical circuit outputs
+    readFullAdder(abit, bbit, carryIn, sum, cout);
+
+    // Store this bit of the result
+    result |= (sum << bit);
+
+    // Send actual per-bit readings to Python
+    if (traceMode) {
+      Serial.print("BIT ");
+      Serial.print(bit);
+
+      Serial.print(" A=");
+      Serial.print(abit);
+
+      Serial.print(" B=");
+      Serial.print(bbit);
+
+      Serial.print(" CIN=");
+      Serial.print(carryIn);
+
+      Serial.print(" SUM=");
+      Serial.print(sum);
+
+      Serial.print(" COUT=");
+      Serial.println(cout);
+    }
+
+    // Propagate carry to the next bit
+    carry = cout;
+  }
+
+  // Preserve the final carry as bit 4
+  result |= (carry << 4);
+
+  // Print the final result in the expected format
+  if (traceMode) {
+    Serial.print("TRACE ");
+  } else {
+    Serial.print("ADD ");
+  }
+
+  Serial.print(a);
+  Serial.print(" ");
+  Serial.print(b);
+  Serial.print(" = ");
+  Serial.println(result);
+}
+
+void setup() {
+  pinMode(PIN_A, OUTPUT);
+  pinMode(PIN_B, OUTPUT);
+  pinMode(PIN_CIN, OUTPUT);
+
+  pinMode(PIN_SUM, INPUT);
+  pinMode(PIN_COUT, INPUT);
+
+  digitalWrite(PIN_A, LOW);
+  digitalWrite(PIN_B, LOW);
+  digitalWrite(PIN_CIN, LOW);
+
+  Serial.begin(115200);
+
+  // Allow the serial interface time to initialize
+  unsigned long startTime = millis();
+
+  while (!Serial && millis() - startTime < 2500) {
+    delay(10);
+  }
+
+  Serial.println("MINICPU_STUDIO_READY");
+}
+
+void loop() {
+  if (!Serial.available()) {
+    return;
+  }
+
+  String line = Serial.readStringUntil('\n');
+  line.trim();
+
+  if (line.length() == 0) {
+    return;
+  }
+
+  // Connection check
+  if (line.equalsIgnoreCase("PING")) {
+    Serial.println("PONG");
+    return;
+  }
+
+  char command[12] = {0};
+  int a = -1;
+  int b = -1;
+
+  int parsed = sscanf(
+    line.c_str(),
+    "%11s %d %d",
+    command,
+    &a,
+    &b
+  );
+
+  // Addition and trace commands
+  if (
+    parsed == 3 &&
+    (
+      strcasecmp(command, "ADD") == 0 ||
+      strcasecmp(command, "TRACE") == 0
+    )
+  ) {
+    if (a < 0 || a > 15 || b < 0 || b > 15) {
+      Serial.println(
+        "ERROR Inputs must be integers from 0 to 15"
+      );
+      return;
+    }
+
+    bool traceMode = strcasecmp(command, "TRACE") == 0;
+
+    doAddition(a, b, traceMode);
+    return;
+  }
+
+  Serial.println(
+    "ERROR Unknown command. Use ADD a b, TRACE a b, or PING"
+  );
+}
