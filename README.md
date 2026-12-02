@@ -35,3 +35,8 @@ python CPU_GUI.py
 - Only `ADD` runs on the physical adder circuit (operands 0 to 15). `SUB`, `MUL`, `DIV`, `AND`, `OR`, and `XOR` are just computed in Python.
 - Instruction editor supports `LOAD`, `MOV`, `ADD`, `SUB`, `MUL`, `DIV`, `AND`, `OR`, `XOR`, `JMP` (0-based line index), and `HALT` across registers `R0`-`R3`.
 - Serial commands if testing manually at 115200 baud: `PING`, `ADD a b`, `TRACE a b`.
+
+## Contributors
+
+- [@himanshu98jha](https://github.com/himanshu98jha)
+- [@vvadithya](https://github.com/vvadithya)
