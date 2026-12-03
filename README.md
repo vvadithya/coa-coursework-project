@@ -39,4 +39,5 @@ python CPU_GUI.py
 ## Contributors
 
 - [@himanshu98jha](https://github.com/himanshu98jha)
+- [@subhambansal0601](https://github.com/subhambansal0601)
 - [@vvadithya](https://github.com/vvadithya)
